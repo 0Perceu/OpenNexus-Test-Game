@@ -12,15 +12,26 @@ Modelos gerados por código (SDF + marching cubes), com esqueleto e animações,
 - `previa/` (`npm install` e `npm run build`): código da prévia (three.js + esbuild).
 
 ## Estrutura do modelo
-- Unidade: metros. Altura ~0,94 m até o topo da cabeça (~1,2 m com chapéu de mago). Olha para +Z.
+- Unidade: metros. Altura ~1,0 m até o topo da cabeça (~1,27 m com chapéu de mago). Olha para +Z.
 - Esqueleto (12 juntas): `raiz, quadril, tronco, cabeca, chapeu, chapeu_ponta, braco_E, mao_E, braco_D, mao_D, perna_E, perna_D` (E = esquerda do personagem).
+- Os braços são peças separadas que giram no ombro (como em um boneco de vinil), então não esticam nem "grudam" no tronco ao levantar.
 - A cabeça é uma peça separada que flutua sobre o corpo (como na referência), presa à junta `cabeca`.
 - Malhas (nós filhos de `Nexus`): `corpo`, `cabeca`, `olhos_dois_cilios`, `olhos_dois_simples`, `olhos_ciclope`, `chapeu_mago`, `chapeu_cowboy`, `chapeu_bone`, `chapeu_cartola`, `chapeu_gorro`, `chapeu_coroa`, `chapeu_antena`. Para customizar, deixe visível um `olhos_*` e um `chapeu_*`.
 - Materiais (troque a cor para customizar): `corpo`, `chapeu`, `detalhe` (pompom, faixa, joias, antena), `olhos`, `cilios`. Corpo e chapéus usam verniz (clearcoat) para o visual de vinil; olhos são "impressos" (unlit).
 - Expressões (morph targets nos olhos): `piscar` e `feliz` (olhos em arco ^^).
 
 ## Animações (todas em loop, sem deslocamento: o app move o personagem)
-`parado`, `andar` (~0,44 m/s), `correr` (~1,05 m/s), `acenar`, `comemorar`, `dancar`, `pensar`, `apontar`, `orgulho`, `triste`.
+`parado`, `andar` (~0,5 m/s), `correr` (~1,2 m/s), `acenar`, `comemorar`, `dancar`, `pensar`, `apontar`, `orgulho`, `triste`.
+
+## Acabamentos
+A prévia tem três acabamentos por personagem (painel "Acabamento"):
+- **Vinil brilhante**: o material que vem no GLB (verniz/clearcoat).
+- **Fosco**: mesmo material sem verniz e mais áspero.
+- **Digital**: sombreado em faixas (toon), brilho de borda e contorno escuro, com cara de ilustração digital.
+
+![Acabamentos](docs/acabamentos.png)
+
+O GLB traz só o vinil; os outros dois são trocados em tempo real no app (veja `setFinish` em `previa/src/main.js`).
 
 ## Usar no three.js
 ```js

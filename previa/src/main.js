@@ -19,7 +19,33 @@ const PRESETS = {
   mago: { nome: 'Mago', chapeu: 'mago', olhos: 'dois_cilios', cores: { corpo: '#FFCC12', chapeu: '#FFCC12', detalhe: '#F28C00', olhos: '#FFF8EC', cilios: '#D9780A' } },
   cowboy: { nome: 'Cowboy', chapeu: 'cowboy', olhos: 'ciclope', cores: { corpo: '#E3101B', chapeu: '#E3101B', detalhe: '#9E0A12', olhos: '#FFF8EC', cilios: '#7A0710' } },
 };
-const WALK_SPEED = 0.44, RUN_SPEED = 1.05, WORLD_R = 5.2;
+const WALK_SPEED = 0.5, RUN_SPEED = 1.2, WORLD_R = 5.2;
+const FINISHES = [['vinil', 'Vinil brilhante'], ['fosco', 'Fosco'], ['digital', 'Digital']];
+const SHADED = ['corpo', 'chapeu', 'detalhe'];
+
+// ------------------------------------------------------------ acabamentos
+// "digital": sombreado em faixas (toon) + brilho de borda + contorno, visual de ilustração digital
+const toonRamp = (() => {
+  const t = new THREE.DataTexture(new Uint8Array([150, 150, 150, 255, 210, 210, 210, 255, 255, 255, 255, 255]), 3, 1);
+  t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t;
+})();
+function makeToon(color) {
+  const m = new THREE.MeshToonMaterial({ color, gradientMap: toonRamp });
+  m.onBeforeCompile = sh => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
+      float rim = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+      outgoingLight += diffuseColor.rgb * 0.35 * smoothstep(0.62, 0.66, rim) + vec3(0.05) * smoothstep(0.62, 0.66, rim);
+      #include <opaque_fragment>`);
+  };
+  return m;
+}
+function makeOutline(color) {
+  const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(0.32), side: THREE.BackSide });
+  m.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed += normalize(objectNormal) * 0.0075;');
+  };
+  return m;
+}
 
 // ------------------------------------------------------------ cena
 const app = document.getElementById('app');
@@ -162,8 +188,29 @@ class Nexus {
           this.mats[n] = m;
         }
         o.material = this.mats[n];
+        o.userData.mat = n;
       }
     });
+    // variantes de acabamento
+    this.sets = { vinil: {}, fosco: {}, digital: {} };
+    this.outlineMats = {};
+    for (const n of SHADED) {
+      const base = this.mats[n];
+      this.sets.vinil[n] = base;
+      const f = base.clone(); f.clearcoat = 0.0; f.roughness = 0.7;
+      this.sets.fosco[n] = f;
+      this.sets.digital[n] = makeToon(base.color);
+      this.outlineMats[n] = makeOutline(base.color);
+    }
+    this.outlines = [];
+    const meshes = [];
+    this.root.traverse(o => { if (o.isSkinnedMesh && SHADED.includes(o.userData.mat)) meshes.push(o); });
+    for (const o of meshes) {
+      const h = new THREE.SkinnedMesh(o.geometry, this.outlineMats[o.userData.mat]);
+      h.bind(o.skeleton, o.bindMatrix); h.frustumCulled = false; h.visible = false;
+      o.add(h); this.outlines.push(h);
+    }
+    this.finish = 'vinil';
     for (const c of this.root.getObjectByName('Nexus').children) {
       if (c.name.startsWith('olhos_') || c.name.startsWith('chapeu_')) this.parts[c.name] = c;
     }
@@ -182,14 +229,27 @@ class Nexus {
     // etiqueta
     this.label = document.createElement('div'); this.label.className = 'tag'; document.body.appendChild(this.label);
   }
+  setFinish(f) {
+    this.finish = f; this.preset.acabamento = f;
+    this.root.traverse(o => { if (o.isSkinnedMesh && SHADED.includes(o.userData.mat) && !this.outlines.includes(o)) o.material = this.sets[f][o.userData.mat]; });
+    for (const h of this.outlines) h.visible = f === 'digital';
+  }
   apply(p) {
     this.preset = JSON.parse(JSON.stringify(p));
+    this.setFinish(p.acabamento || 'vinil');
     this.setHat(p.chapeu); this.setEyes(p.olhos);
     for (const [k, v] of Object.entries(p.cores)) this.setColor(k, v);
   }
   setHat(h) { this.preset.chapeu = h; for (const [n, o] of Object.entries(this.parts)) if (n.startsWith('chapeu_')) o.visible = n === 'chapeu_' + h; }
   setEyes(e) { this.preset.olhos = e; for (const [n, o] of Object.entries(this.parts)) if (n.startsWith('olhos_')) o.visible = n === 'olhos_' + e; }
-  setColor(k, v) { this.preset.cores[k] = v; if (this.mats[k]) this.mats[k].color.set(v); }
+  setColor(k, v) {
+    this.preset.cores[k] = v;
+    if (this.mats[k]) this.mats[k].color.set(v);
+    if (this.sets && this.sets.fosco[k]) {
+      this.sets.fosco[k].color.set(v); this.sets.digital[k].color.set(v);
+      this.outlineMats[k].color.set(v).multiplyScalar(0.32);
+    }
+  }
   play(name, fade = 0.25, loops = Infinity) {
     const a = this.actions[name];
     if (!a) return;
@@ -325,6 +385,8 @@ function buildUI() {
   ui.append(chipRow(HATS, sel.preset.chapeu, h => sel.setHat(h)));
   ui.append(el('h2', { textContent: 'Olhos' }));
   ui.append(chipRow(EYES, sel.preset.olhos, e => sel.setEyes(e)));
+  ui.append(el('h2', { textContent: 'Acabamento' }));
+  ui.append(chipRow(FINISHES, sel.finish, f => sel.setFinish(f)));
   ui.append(el('h2', { textContent: 'Cores' }));
   const lk = el('label', { className: 'link' }, el('input', { type: 'checkbox', id: 'link', checked: linkColors, onchange: e => linkColors = e.target.checked }), ' chapéu acompanha o corpo');
   ui.append(lk);
@@ -376,7 +438,8 @@ loader.parse(avatarGLB.buffer.slice(avatarGLB.byteOffset, avatarGLB.byteOffset +
   document.getElementById('loading').remove();
   // primeiro momento: os dois acenam para a câmera
   a.emote('acenar', 3); b.emote('acenar', 3);
-  if (location.hash.includes('shot')) { window.SHOT = true; }
+  const hf = location.hash.match(/acabamento=(\w+)/); if (hf) { for (const c of chars) c.setFinish(hf[1]); buildUI(); }
+  const hc = location.hash.match(/cam=([-\d.,]+)/); if (hc) { const v = hc[1].split(',').map(Number); camera.position.set(v[0], v[1], v[2]); controls.target.set(v[3], v[4], v[5]); }
 }, err => { document.getElementById('loading').textContent = 'Erro: ' + err.message; });
 
 const clock = new THREE.Clock();
@@ -391,7 +454,7 @@ function tick() {
   renderer.render(scene, camera);
   // etiquetas
   for (const c of chars) {
-    const p = c.group.position.clone(); p.y += c.preset.chapeu === 'mago' ? 1.3 : c.preset.chapeu === 'nenhum' ? 1.02 : 1.16;
+    const p = c.group.position.clone(); p.y += c.preset.chapeu === 'mago' ? 1.37 : c.preset.chapeu === 'nenhum' ? 1.09 : 1.23;
     p.project(camera);
     c.label.textContent = c.preset.nome;
     c.label.style.transform = `translate(-50%,-100%) translate(${(p.x + 1) / 2 * innerWidth}px,${(1 - p.y) / 2 * innerHeight}px)`;
