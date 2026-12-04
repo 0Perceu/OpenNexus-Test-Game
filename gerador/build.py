@@ -92,6 +92,43 @@ def build_parts(eyes, hats):
     return parts
 
 
+def bump(ts, at, d):
+    """Pulso suave de largura d centrado em at (0..1)."""
+    x = np.abs(ts - at) / (d / 2)
+    return np.where(x < 1, 1 - x * x, 0.0)
+
+
+def eye_weights(mw, ts, T, clip, ciclope):
+    """Regras de expressao por tipo de olho.
+    - Um olho (ciclope): nunca fica fechado numa pose (sem 'feliz'); so pisca rapido.
+    - Dois olhos: pode fechar em arco (feliz), mas abre por um instante de vez em quando
+      e pisca nos momentos de olho aberto."""
+    piscar, feliz = mw[:, 0].copy(), mw[:, 1].copy()
+    # piscadas garantidas: 1 por volta em clipes curtos, 2 em clipes longos
+    vezes = [0.62 * T] if T <= 2.4 else [0.3 * T, 0.8 * T]
+    extra = np.zeros_like(ts)
+    for v in vezes:
+        extra = np.maximum(extra, bump(ts, v, 0.16))
+    if ciclope:
+        feliz[:] = 0
+        if clip == 'triste':
+            piscar = np.minimum(piscar, 0.25) + 0.75 * bump(ts, 0.5 * T, 0.18)
+        elif piscar.max() < 0.5:
+            piscar = np.maximum(piscar, extra)
+        else:
+            piscar = np.minimum(1.0, piscar)
+    else:
+        if feliz.max() > 0.5:
+            # olhos fechados de alegria: abre rapidinho uma vez por volta
+            abre = bump(ts, 0.55 * T if T >= 1.5 else 0.9 * T, 0.32 if T >= 1.5 else 0.2)
+            feliz = feliz * (1 - abre)
+        if piscar.max() < 0.5:
+            piscar = np.maximum(piscar, extra * (feliz < 0.5))
+    w = np.stack([np.clip(piscar, 0, 1), np.clip(feliz, 0, 1)], 1).astype(np.float32)
+    w[-1] = w[0]  # loop perfeito
+    return w
+
+
 def export(path, parts, colors, visible_eye, visible_hat):
     g = GLB()
     jj = g.j
@@ -156,7 +193,7 @@ def export(path, parts, colors, visible_eye, visible_hat):
         nodes.append(node)
         nodes[0]['children'].append(len(nodes) - 1)
         if has_t:
-            eye_nodes.append(len(nodes) - 1)
+            eye_nodes.append((len(nodes) - 1, pname))
     jj['scenes'][0]['nodes'] = [0]
     # animacoes
     for cname, (fn, T) in CLIPS.items():
@@ -190,8 +227,9 @@ def export(path, parts, colors, visible_eye, visible_hat):
                     continue
                 anim['samplers'].append(dict(input=tacc, output=g.acc(data, 5126, typ), interpolation='LINEAR'))
                 anim['channels'].append(dict(sampler=len(anim['samplers']) - 1, target=dict(node=jidx[k], path=chpath)))
-        mwa = g.acc(np.asarray(mw, np.float32).reshape(-1), 5126, 'SCALAR')
-        for en in eye_nodes:
+        for en, ename in eye_nodes:
+            w = eye_weights(np.asarray(mw, np.float32), ts, T, cname, ename == 'olhos_ciclope')
+            mwa = g.acc(w.reshape(-1), 5126, 'SCALAR')
             anim['samplers'].append(dict(input=tacc, output=mwa, interpolation='LINEAR'))
             anim['channels'].append(dict(sampler=len(anim['samplers']) - 1, target=dict(node=en, path='weights')))
         jj['animations'].append(anim)
