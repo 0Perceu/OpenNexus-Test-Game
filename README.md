@@ -11,6 +11,9 @@ Modelos gerados por código (SDF + marching cubes), com esqueleto e animações,
 - `gerador/`: Python que gera tudo (`python build.py ../modelos`; precisa de numpy, scipy, scikit-image, fast-simplification).
 - `previa/` (`npm install` e `npm run build`): código da prévia (three.js + esbuild).
 
+## Miniaplicativo de giro
+`previa/dist/giro-mascote.html` (abre offline): mascote girando no acabamento digital, sobre fundo branco, com sorteio aleatório de chapéu, olhos, cores e animação. Há controles para a velocidade de giro (voltas por minuto e sentido), o intervalo entre trocas, o que pode ser sorteado, o acabamento, a cor do fundo, a altura da câmera e uma legenda opcional. O botão "Gravar vídeo" baixa o que está na tela (MP4 no Chrome/Edge, WebM nos outros). Atalhos: espaço sorteia um visual novo e H esconde o painel.
+
 ## Estrutura do modelo
 - Unidade: metros. Altura ~1,0 m até o topo da cabeça (~1,27 m com chapéu de mago). Olha para +Z.
 - Esqueleto (12 juntas): `raiz, quadril, tronco, cabeca, chapeu, chapeu_ponta, braco_E, mao_E, braco_D, mao_D, perna_E, perna_D` (E = esquerda do personagem).
