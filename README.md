@@ -1,0 +1,37 @@
+# Mascotes Nexus em 3D (v2)
+
+![Mascotes](docs/render-mascotes.png)
+
+Modelos gerados por código (SDF + marching cubes), com esqueleto e animações, prontos para app (glTF 2.0 / GLB).
+
+## Arquivos
+- `previa/dist/previa-mascotes-3d.html`: abre direto no navegador (offline). Praça onde o Mago e o Cowboy passeiam sozinhos, se cumprimentam e fazem gestos. Clique num mascote para selecionar, clique no chão para ele ir até lá, troque chapéu, olhos e cores no painel.
+- `modelos/nexus-avatar.glb`: avatar completo, com todos os chapéus e estilos de olhos (o app liga/desliga).
+- `modelos/mago.glb`, `modelos/cowboy.glb`: versões enxutas, só com o chapéu e os olhos de cada um.
+- `gerador/`: Python que gera tudo (`python build.py ../modelos`; precisa de numpy, scipy, scikit-image, fast-simplification).
+- `previa/` (`npm install` e `npm run build`): código da prévia (three.js + esbuild).
+
+## Estrutura do modelo
+- Unidade: metros. Altura ~0,94 m até o topo da cabeça (~1,2 m com chapéu de mago). Olha para +Z.
+- Esqueleto (12 juntas): `raiz, quadril, tronco, cabeca, chapeu, chapeu_ponta, braco_E, mao_E, braco_D, mao_D, perna_E, perna_D` (E = esquerda do personagem).
+- A cabeça é uma peça separada que flutua sobre o corpo (como na referência), presa à junta `cabeca`.
+- Malhas (nós filhos de `Nexus`): `corpo`, `cabeca`, `olhos_dois_cilios`, `olhos_dois_simples`, `olhos_ciclope`, `chapeu_mago`, `chapeu_cowboy`, `chapeu_bone`, `chapeu_cartola`, `chapeu_gorro`, `chapeu_coroa`, `chapeu_antena`. Para customizar, deixe visível um `olhos_*` e um `chapeu_*`.
+- Materiais (troque a cor para customizar): `corpo`, `chapeu`, `detalhe` (pompom, faixa, joias, antena), `olhos`, `cilios`. Corpo e chapéus usam verniz (clearcoat) para o visual de vinil; olhos são "impressos" (unlit).
+- Expressões (morph targets nos olhos): `piscar` e `feliz` (olhos em arco ^^).
+
+## Animações (todas em loop, sem deslocamento: o app move o personagem)
+`parado`, `andar` (~0,44 m/s), `correr` (~1,05 m/s), `acenar`, `comemorar`, `dancar`, `pensar`, `apontar`, `orgulho`, `triste`.
+
+## Usar no three.js
+```js
+const gltf = await new GLTFLoader().loadAsync('nexus-avatar.glb');
+const nexus = gltf.scene.getObjectByName('Nexus');
+for (const o of nexus.children) {
+  if (o.name.startsWith('chapeu_')) o.visible = o.name === 'chapeu_cowboy';
+  if (o.name.startsWith('olhos_'))  o.visible = o.name === 'olhos_ciclope';
+}
+gltf.scene.traverse(o => { if (o.isMesh && o.material.name === 'corpo') o.material.color.set('#E3101B'); });
+const mixer = new THREE.AnimationMixer(gltf.scene);
+mixer.clipAction(gltf.animations.find(a => a.name === 'andar')).play();
+```
+Funciona igual em Unity, Godot, Unreal e Blender (importar glTF). Para mobile, dá para comprimir com `gltf-transform optimize` (Draco/meshopt).
