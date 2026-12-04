@@ -24,7 +24,7 @@ A pasta `dist/` é o miniaplicativo pronto para hospedar (`index.html` + `assets
 - A cabeça é uma peça separada que flutua sobre o corpo (como na referência), presa à junta `cabeca`.
 - Malhas (nós filhos de `Nexus`): `corpo`, `cabeca`, `olhos_dois_cilios`, `olhos_dois_simples`, `olhos_ciclope`, `chapeu_mago`, `chapeu_cowboy`, `chapeu_bone`, `chapeu_cartola`, `chapeu_gorro`, `chapeu_coroa`, `chapeu_antena`. Para customizar, deixe visível um `olhos_*` e um `chapeu_*`.
 - Materiais (troque a cor para customizar): `corpo`, `chapeu`, `detalhe` (pompom, faixa, joias, antena), `olhos`, `cilios`. Corpo e chapéus usam verniz (clearcoat) para o visual de vinil; olhos são "impressos" (unlit).
-- Expressões (morph targets nos olhos): `piscar` e `feliz` (olhos em arco ^^).
+- Expressões (morph targets nos olhos): `piscar` e `feliz` (olhos em arco ^^). Regras por tipo de olho, já gravadas nos clipes: o olho único (`olhos_ciclope`) nunca fica fechado numa pose, só pisca; os de dois olhos podem fechar em arco, mas abrem por um instante uma vez por volta e piscam quando estão abertos.
 
 ## Animações (todas em loop, sem deslocamento: o app move o personagem)
 `parado`, `andar` (~0,5 m/s), `correr` (~1,2 m/s), `acenar`, `comemorar`, `dancar`, `pensar`, `apontar`, `orgulho`, `triste`.
