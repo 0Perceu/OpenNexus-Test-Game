@@ -7,26 +7,26 @@ import fast_simplification as fs
 from sdf import *
 
 # ---------------------------------------------------------------- proporcoes
-HEAD_C = np.array([0.0, 702.0, 0.0])
+HEAD_C = np.array([0.0, 767.0, 0.0])
 HEAD_R = np.array([250.0, 238.0, 236.0])
 
 LEG_X, LEG_R = 80.0, 62.0
-SHOULDER = np.array([128.0, 382.0, 0.0])
-HAND = np.array([198.0, 250.0, 6.0])
+SHOULDER = np.array([128.0, 447.0, 0.0])
+HAND = np.array([200.0, 290.0, 6.0])
 
 JOINTS = {  # nome: (pai, posicao mundial em repouso)
     'raiz': (None, (0, 0, 0)),
-    'quadril': ('raiz', (0, 185, 0)),
-    'tronco': ('quadril', (0, 300, 0)),
+    'quadril': ('raiz', (0, 220, 0)),
+    'tronco': ('quadril', (0, 350, 0)),
     'cabeca': ('tronco', tuple(HEAD_C)),
     'chapeu': ('cabeca', (0, HEAD_C[1] + 200, 0)),
     'chapeu_ponta': ('chapeu', (0, HEAD_C[1] + 350, 0)),
     'braco_E': ('tronco', tuple(SHOULDER)),
-    'mao_E': ('braco_E', (163, 316, 3)),
+    'mao_E': ('braco_E', (165, 368, 3)),
     'braco_D': ('tronco', (-SHOULDER[0], SHOULDER[1], 0)),
-    'mao_D': ('braco_D', (-163, 316, 3)),
-    'perna_E': ('quadril', (LEG_X, 215, 0)),
-    'perna_D': ('quadril', (-LEG_X, 215, 0)),
+    'mao_D': ('braco_D', (-165, 368, 3)),
+    'perna_E': ('quadril', (LEG_X, 250, 0)),
+    'perna_D': ('quadril', (-LEG_X, 250, 0)),
 }
 JOINT_NAMES = list(JOINTS.keys())
 JI = {n: i for i, n in enumerate(JOINT_NAMES)}
@@ -35,14 +35,14 @@ JI = {n: i for i, n in enumerate(JOINT_NAMES)}
 def body_parts(P):
     x, y, z = P
     # tronco levemente mais largo embaixo, ombros bem arredondados
-    taper = 1.0 + 0.00018 * (y - 300)
+    taper = 1.0 + 0.00016 * (y - 350)
     Pt = (x * taper, y, z)
-    torso = round_box(Pt, (0, 302, 2), (142, 150, 102), 92)
+    torso = round_box(Pt, (0, 352, 2), (142, 165, 102), 92)
     # barriguinha discreta
-    torso = smin(torso, ellipsoid(P, (0, 265, 18), (120, 105, 95)), 30)
+    torso = smin(torso, ellipsoid(P, (0, 305, 18), (120, 112, 95)), 30)
     legs = []
     for s in (1, -1):
-        legs.append(round_cone(P, (s * LEG_X, LEG_R, 4), (s * LEG_X, 230, 0), LEG_R, LEG_R + 4))
+        legs.append(round_cone(P, (s * LEG_X, LEG_R, 4), (s * LEG_X, 265, 0), LEG_R, LEG_R + 4))
     arms = []
     for s in (1, -1):
         arms.append(round_cone(P, (s * SHOULDER[0], SHOULDER[1], 0), (s * HAND[0], HAND[1], HAND[2]), 52, 49))
@@ -53,8 +53,6 @@ def body_sdf(P):
     torso, legs, arms = body_parts(P)
     d = smin(torso, legs[0], 22)
     d = smin(d, legs[1], 22)
-    d = smin(d, arms[0], 12)
-    d = smin(d, arms[1], 12)
     return d
 
 
@@ -99,18 +97,18 @@ def smoothstep(e0, e1, x):
 def body_weights(V):
     P = (V[:, 0], V[:, 1], V[:, 2])
     torso, legs, arms = body_parts(P)
-    comp = np.stack([torso, legs[0], legs[1], arms[0], arms[1]], 1)
+    comp = np.stack([torso, legs[0], legs[1], arms[0] + 1e4, arms[1] + 1e4], 1)
     comp = comp - comp.min(1, keepdims=True)
     sig = np.array([14.0, 14.0, 14.0, 4.0, 4.0])
     w = np.exp(-comp / sig)
     w /= w.sum(1, keepdims=True)
     W = np.zeros((len(V), len(JOINT_NAMES)))
     y = V[:, 1]
-    up = smoothstep(215, 330, y)
+    up = smoothstep(250, 380, y)
     W[:, JI['quadril']] += w[:, 0] * (1 - up)
     W[:, JI['tronco']] += w[:, 0] * up
     for k, s in ((1, 'E'), (2, 'D')):
-        lw = smoothstep(150, 205, y)  # perto da virilha divide com quadril
+        lw = smoothstep(185, 240, y)  # perto da virilha divide com quadril
         W[:, JI['perna_' + s]] += w[:, k] * (1 - lw * 0.6)
         W[:, JI['quadril']] += w[:, k] * lw * 0.6
     for k, s, sg in ((3, 'E', 1), (4, 'D', -1)):
@@ -461,7 +459,29 @@ def make_hat(name):
     return parts
 
 
+def arm_sdf(sg):
+    def f(P):
+        return round_cone(P, (sg * SHOULDER[0], SHOULDER[1], 0), (sg * HAND[0], HAND[1], HAND[2]), 52, 49)
+    return f
+
+
 def make_body():
-    V, F, N = mesh_sdf(body_sdf, (-270, -8, -135), (270, 470, 140), 3.2, 14000)
+    """Tronco + pernas numa malha fundida; bracos como pecas separadas que giram
+    em torno do ombro (como em um boneco de vinil), sem 'massa' esticando."""
+    V, F, N = mesh_sdf(body_sdf, (-200, -8, -135), (200, 535, 140), 3.2, 11000)
     J, Wt = top4(body_weights(V))
-    return dict(V=V, F=F, N=N, J=J, W=Wt, mat='corpo')
+    Vs, Fs, Ns, Js, Ws = [V], [F], [N], [J], [Wt]
+    off = len(V)
+    for sg, s in ((1, 'E'), (-1, 'D')):
+        lo = (min(sg * 70, sg * 265), 225, -70)
+        hi = (max(sg * 70, sg * 265), 515, 80)
+        Va, Fa, Na = mesh_sdf(arm_sdf(sg), lo, hi, 2.6, 2400)
+        t = capsule_t((Va[:, 0], Va[:, 1], Va[:, 2]), (sg * SHOULDER[0], SHOULDER[1], 0), (sg * HAND[0], HAND[1], HAND[2]))
+        hand = smoothstep(0.3, 0.72, t)
+        W = np.zeros((len(Va), len(JOINT_NAMES)))
+        W[:, JI['braco_' + s]] = 1 - hand
+        W[:, JI['mao_' + s]] = hand
+        Ja, Wa = top4(W)
+        Vs.append(Va); Fs.append(Fa + off); Ns.append(Na); Js.append(Ja); Ws.append(Wa)
+        off += len(Va)
+    return dict(V=np.vstack(Vs), F=np.vstack(Fs).astype(np.uint32), N=np.vstack(Ns), J=np.vstack(Js), W=np.vstack(Ws), mat='corpo')
