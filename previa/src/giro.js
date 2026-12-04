@@ -24,6 +24,7 @@ const st = {
   acabamento: 'digital',
   fundo: '#ffffff',
   legenda: false,
+  arrastar: true,    // girar com mouse/toque
   altura: 0.12,       // elevação da câmera (rad)
 };
 
@@ -268,6 +269,58 @@ $('gravar').onclick = () => {
 
 // ------------------------------------------------------------ laço
 let az = -0.35;
+// ------------------------------------------------------------ arrastar para girar (mouse e toque) + zoom
+const drag = { on: false, x: 0, y: 0, vel: 0, el: 0, lastT: 0, pts: new Map(), pinch: 0 };
+let zoom = 1;
+const cv = renderer.domElement;
+cv.style.touchAction = 'none';
+cv.addEventListener('pointerdown', e => {
+  if (!st.arrastar) return;
+  cv.setPointerCapture(e.pointerId);
+  drag.pts.set(e.pointerId, [e.clientX, e.clientY]);
+  if (drag.pts.size === 2) { const [a, b] = [...drag.pts.values()]; drag.pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); }
+  drag.on = true; drag.x = e.clientX; drag.y = e.clientY; drag.vel = 0; drag.lastT = performance.now();
+  cv.style.cursor = 'grabbing';
+});
+cv.addEventListener('pointermove', e => {
+  if (!drag.on || !drag.pts.has(e.pointerId)) return;
+  drag.pts.set(e.pointerId, [e.clientX, e.clientY]);
+  if (drag.pts.size === 2) {
+    const [a, b] = [...drag.pts.values()]; const dd = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    if (drag.pinch) zoom = Math.min(1.8, Math.max(0.55, zoom * drag.pinch / dd)); drag.pinch = dd; return;
+  }
+  const now = performance.now(), dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  const k = 2 * Math.PI / Math.max(500, W() * 0.9);   // arrastar ~a largura da tela = uma volta
+  az -= dx * k;
+  drag.el = Math.min(0.75, Math.max(-0.25, drag.el + dy * k * 0.6));
+  const dtm = Math.max(1, now - drag.lastT) / 1000;
+  drag.vel = drag.vel * 0.6 + (-dx * k / dtm) * 0.4;
+  drag.x = e.clientX; drag.y = e.clientY; drag.lastT = now;
+});
+const endDrag = e => {
+  drag.pts.delete(e.pointerId);
+  if (drag.pts.size) return;
+  if (performance.now() - drag.lastT > 90) drag.vel = 0;  // parou antes de soltar: sem inércia
+  drag.vel = Math.max(-25, Math.min(25, drag.vel));
+  drag.on = false; drag.pinch = 0; cv.style.cursor = st.arrastar ? 'grab' : '';
+};
+cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', endDrag);
+cv.addEventListener('wheel', e => { if (!st.arrastar) return; e.preventDefault(); zoom = Math.min(1.8, Math.max(0.55, zoom * Math.exp(e.deltaY * 0.001))); }, { passive: false });
+cv.addEventListener('dblclick', () => { zoom = 1; drag.el = 0; });
+
+// ------------------------------------------------------------ celular: gavetas
+function gaveta(id) {
+  const el = $(id), aberta = el.classList.contains('aberto');
+  for (const x of ['esq', 'painel']) $(x).classList.remove('aberto');
+  for (const b of document.querySelectorAll('#barra [data-g]')) b.classList.toggle('on', !aberta && b.dataset.g === id);
+  if (!aberta) el.classList.add('aberto');
+  document.body.classList.toggle('gaveta', !aberta);
+}
+for (const b of document.querySelectorAll('#barra [data-g]')) b.onclick = () => gaveta(b.dataset.g);
+$('sortear').onclick = () => $('agora').click();
+$('arrastar').checked = true; $('arrastar').onchange = e => { st.arrastar = e.target.checked; cv.style.cursor = st.arrastar ? 'grab' : ''; };
+cv.style.cursor = 'grab';
+
 function resize() { renderer.setSize(W(), H()); cam.aspect = W() / H(); cam.updateProjectionMatrix(); }
 addEventListener('resize', resize);
 function tick() {
@@ -282,8 +335,14 @@ function tick() {
   mixer.update(dt);
   const ds = t - swapT;
   hatBone.scale.setScalar(ds >= 0 && ds < 0.6 ? 1 + 0.45 * Math.exp(-ds * 7) * Math.sin(ds * 22) - 0.45 * Math.exp(-ds * 30) : 1);
-  if (st.girando) az += st.sentido * st.rpm / 60 * Math.PI * 2 * dt;
-  const el = st.altura, d = 4.0 * Math.max(1, 1.1 * H() / W());
+  // giro: automático, exceto enquanto o usuário arrasta; ao soltar, a inércia se dissipa
+  if (drag.on) { /* ângulo controlado pelo ponteiro */ }
+  else if (Math.abs(drag.vel) > 0.02) { az += drag.vel * dt; drag.vel *= Math.pow(0.04, dt); }
+  else if (st.girando) az += st.sentido * st.rpm / 60 * Math.PI * 2 * dt;
+  const el = Math.min(0.9, Math.max(-0.1, st.altura + drag.el)), d = 4.0 * Math.max(1, 1.1 * H() / W()) * zoom;
+  // no celular, com a gaveta aberta, desloca a imagem para cima para o mascote não ficar escondido
+  const sheet = document.body.classList.contains('gaveta') ? (document.querySelector('.aberto')?.offsetHeight || 0) : 0;
+  if (sheet) cam.setViewOffset(W(), H(), 0, sheet * 0.5, W(), H()); else cam.clearViewOffset();
   cam.position.set(Math.sin(az) * Math.cos(el) * d, 0.5 + Math.sin(el) * d, Math.cos(az) * Math.cos(el) * d);
   cam.lookAt(0, 0.5, 0);
   renderer.render(scene, cam);

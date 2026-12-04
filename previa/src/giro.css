@@ -23,5 +23,28 @@ label{font-size:13px;display:flex;align-items:center;gap:5px;margin:3px 10px 3px
 .dot.on{box-shadow:0 0 0 2px #24303c}
 input[type=color]{width:24px;height:22px;border:0;padding:0;background:none;cursor:pointer}
 body.limpo #painel,body.limpo #esq{display:none}
-@media (max-width:900px){#esq{width:240px}#painel{width:260px}}
-@media (max-width:700px){#painel{top:auto;bottom:0;left:0;right:0;width:auto;max-height:40%;border-radius:20px 20px 0 0}#esq{top:0;left:0;right:0;width:auto;max-height:34%;border-radius:0 0 20px 20px}}
+#barra{display:none}
+@media (max-width:1000px){#esq{width:250px}#painel{width:270px}}
+/* celular / tela estreita: painéis viram gavetas abertas pela barra inferior */
+@media (max-width:760px){
+  #esq,#painel{display:none;top:auto;left:8px;right:8px;bottom:calc(68px + env(safe-area-inset-bottom));width:auto;max-height:52vh;border-radius:20px;padding:12px 14px}
+  #esq.aberto,#painel.aberto{display:block}
+  #esq h1,#painel h1{font-size:17px}
+  #barra{display:flex;position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));gap:8px;z-index:5}
+  #barra button{flex:1;padding:13px 8px;font-size:15px;background:rgba(255,255,255,.95);box-shadow:0 4px 16px rgba(30,60,90,.16)}
+  #barra #sortear{flex:0 0 56px;font-size:20px}
+  #barra button.on{background:#24303c;color:#fff}
+  button{padding:9px 13px;font-size:14px}
+  #esq .row button{padding:8px 11px;font-size:13.5px}
+  .dot{width:26px;height:26px}
+  .sw{gap:5px}
+  input[type=range]{height:28px}
+  input[type=color]{width:30px;height:28px}
+  .cor span{width:56px}
+  #caption{bottom:calc(80px + env(safe-area-inset-bottom))}
+  #caption b{font-size:28px}#caption span{font-size:18px}
+  body.gaveta #caption{display:none}
+  .hint{display:none}
+}
+body.limpo #barra{display:none}
+button{touch-action:manipulation}
