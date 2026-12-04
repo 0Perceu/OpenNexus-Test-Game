@@ -79,7 +79,7 @@ const look = { chapeu: 'mago', olhos: 'dois_cilios', cores: { corpo: '#FFCC12', 
 const colAnim = { from: {}, to: {}, t: 1 };
 let swapT = -9;
 
-new GLTFLoader().parse(avatarGLB.buffer.slice(avatarGLB.byteOffset, avatarGLB.byteOffset + avatarGLB.byteLength), '', g => {
+const onModel = g => {
   root = g.scene; scene.add(root);
   nexus = root.getObjectByName('Nexus'); hatBone = root.getObjectByName('chapeu');
   const meshes = []; root.traverse(o => { if (o.isSkinnedMesh) meshes.push(o); });
@@ -105,7 +105,11 @@ new GLTFLoader().parse(avatarGLB.buffer.slice(avatarGLB.byteOffset, avatarGLB.by
   for (const [k, v] of Object.entries(look.cores)) setCol(k, v);
   applyLook(); play('acenar');
   document.getElementById('loading').remove();
-});
+  buildLeft();
+};
+// arquivo único: o GLB vem embutido (Uint8Array); versão publicável: vem como URL
+if (typeof avatarGLB === 'string') new GLTFLoader().load(avatarGLB, onModel);
+else new GLTFLoader().parse(avatarGLB.buffer.slice(avatarGLB.byteOffset, avatarGLB.byteOffset + avatarGLB.byteLength), '', onModel);
 
 function setFinish(f) {
   st.acabamento = f;
@@ -144,7 +148,7 @@ function randomize(force = false) {
     Object.assign(look.cores, to);
   }
   if (tr.animacao || force) play(pick(CLIPS, curClip));
-  updateCaption();
+  updateCaption(); syncLeft();
 }
 
 // ------------------------------------------------------------ painel
@@ -167,12 +171,83 @@ $('legenda').checked = st.legenda; $('legenda').onchange = e => { st.legenda = e
 for (const b of document.querySelectorAll('[data-acab]')) b.onclick = () => { setFinish(b.dataset.acab); for (const x of document.querySelectorAll('[data-acab]')) x.classList.toggle('on', x === b); };
 $('fundo').value = st.fundo; $('fundo').oninput = e => { st.fundo = e.target.value; scene.background.set(st.fundo); document.body.style.background = st.fundo; };
 $('esconder').onclick = () => document.body.classList.toggle('limpo');
+
 addEventListener('keydown', e => { if (e.key === 'h' || e.key === 'H') document.body.classList.toggle('limpo'); if (e.key === ' ') { e.preventDefault(); $('agora').click(); } });
 
 function updateCaption() {
   const c = $('caption');
   c.style.display = st.legenda ? '' : 'none';
   c.innerHTML = `<b>${HAT_NAMES[look.chapeu]}</b><span>${CLIP_NAMES[curClip] || ''}</span>`;
+}
+
+// ------------------------------------------------------------ painel esquerdo: personalização manual
+const EYE_NAMES = { dois_cilios: 'Dois + cílios', dois_simples: 'Dois olhos', ciclope: 'Um olho' };
+const COLOR_KEYS = [['corpo', 'Corpo'], ['chapeu', 'Chapéu'], ['detalhe', 'Detalhe'], ['olhos', 'Olhos'], ['cilios', 'Cílios']];
+const PRESETS = {
+  mago: { chapeu: 'mago', olhos: 'dois_cilios', cores: { corpo: '#FFCC12', chapeu: '#FFCC12', detalhe: '#F28C00', olhos: '#FFF8EC', cilios: '#D9780A' } },
+  cowboy: { chapeu: 'cowboy', olhos: 'ciclope', cores: { corpo: '#E3101B', chapeu: '#E3101B', detalhe: '#9E0A12', olhos: '#FFF8EC', cilios: '#7A0710' } },
+};
+function manual() {
+  // uma escolha manual pausa as trocas automáticas, para não desfazer o que foi escolhido
+  if (st.trocando) { st.trocando = false; $('trocar').textContent = '▶ Retomar trocas'; }
+}
+function chips(items, active, onPick) {
+  const row = document.createElement('div'); row.className = 'row';
+  for (const [id, label] of items) {
+    const b = document.createElement('button'); b.textContent = label; b.dataset.id = id;
+    b.onclick = () => { manual(); onPick(id); updateCaption(); syncLeft(); };
+    row.append(b);
+  }
+  return row;
+}
+function setColorManual(k, c) {
+  manual(); colAnim.t = 1; look.cores[k] = c; setCol(k, c);
+  if (k === 'corpo' && st.corUnica) { look.cores.chapeu = c; setCol('chapeu', c); }
+}
+const groups = {};
+function syncLeft() {
+  if (!groups.chapeu) return;
+  const act = { chapeu: look.chapeu, olhos: look.olhos, anim: curClip };
+  for (const [g, row] of Object.entries(groups)) for (const b of row.children) b.classList.toggle('on', b.dataset.id === act[g]);
+  for (const row of document.querySelectorAll('#esq .cor')) {
+    const k = row.dataset.k, v = look.cores[k].toLowerCase();
+    for (const d of row.querySelectorAll('.dot')) d.classList.toggle('on', d.title.toLowerCase() === v);
+    const inp = row.querySelector('input'); if (document.activeElement !== inp) inp.value = look.cores[k];
+  }
+}
+function buildLeft() {
+  const L = $('esq'); if (!L || !root || groups.chapeu) return;
+  L.innerHTML = '<h1>Personalizar</h1>';
+  const h2 = t => { const e = document.createElement('h2'); e.textContent = t; L.append(e); };
+  h2('Modelo base');
+  L.append(chips([['mago', 'Mago'], ['cowboy', 'Cowboy']], null, p => {
+    const P = PRESETS[p]; look.chapeu = P.chapeu; look.olhos = P.olhos; applyLook(); swapT = clock.elapsedTime;
+    colAnim.from = { ...look.cores }; colAnim.to = { ...P.cores }; colAnim.t = 0; Object.assign(look.cores, P.cores);
+  }));
+  h2('Chapéu');
+  L.append(groups.chapeu = chips(HATS.map(h => [h, HAT_NAMES[h]]), look.chapeu, h => { look.chapeu = h; applyLook(); swapT = clock.elapsedTime; }));
+  h2('Olhos');
+  L.append(groups.olhos = chips(EYES.map(e => [e, EYE_NAMES[e]]), look.olhos, e => { look.olhos = e; applyLook(); }));
+  h2('Animação');
+  L.append(groups.anim = chips(CLIPS.concat('triste').map(c => [c, CLIP_NAMES[c]]), curClip, c => play(c)));
+  h2('Cores');
+  for (const [k, label] of COLOR_KEYS) {
+    const row = document.createElement('div'); row.className = 'cor'; row.dataset.k = k;
+    const sp = document.createElement('span'); sp.textContent = label; row.append(sp);
+    const sw = document.createElement('div'); sw.className = 'sw';
+    for (const c of PALETTE) {
+      const b = document.createElement('button'); b.className = 'dot' + (look.cores[k].toLowerCase() === c.toLowerCase() ? ' on' : '');
+      b.style.background = c; b.title = c; b.onclick = () => { setColorManual(k, c); syncLeft(); };
+      sw.append(b);
+    }
+    const inp = document.createElement('input'); inp.type = 'color'; inp.value = look.cores[k];
+    inp.oninput = () => { setColorManual(k, inp.value); syncLeft(); };
+    sw.append(inp); row.append(sw); L.append(row);
+  }
+  const p = document.createElement('p'); p.className = 'hint';
+  p.textContent = 'Escolher algo aqui pausa as trocas automáticas. Use "Retomar trocas" no painel da direita para voltar ao sorteio.';
+  L.append(p);
+  syncLeft();
 }
 
 // gravação de vídeo do palco (MP4 quando o navegador permite, senão WebM)
